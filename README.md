@@ -1,9 +1,9 @@
 # SET-PULSE Practice
 
-This is where I practice the pieces I'll need before building the real SET-PULSE
-engine. The flagship will be written separately; the lessons and test ideas carry
-forward, not this code. The first question is simple: if I write a stream of events to disk and
-replay it twice, do I get the same result both times?
+This is a standalone C++20 learning project. I started with a simple question:
+if I write a stream of events to disk and replay it twice, do I get the same
+result both times? The flagship SET-PULSE is separate and will not use this
+repository or its code.
 
 The project is an offline C++20 exercise in ingestion, sequence checks, journaling,
 and replay. Every market event is synthetic. There are no exchange feeds, brokers,
@@ -68,7 +68,7 @@ implemented.
 
 ## Documentation
 
-Start with [Foundation notes](docs/foundation-notes.md): what I tested, what I learned, and what I want to prove separately in the flagship.
+Start with [Foundation notes](docs/foundation-notes.md): what I tested, what I learned, and which questions are still open.
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Concurrency contract](docs/architecture/concurrency.md)

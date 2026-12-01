@@ -1,7 +1,7 @@
 # Publication checklist
 
-SET-PULSE Practice is the public, synthetic-data learning foundation for the future
-SET-PULSE engine. Publish only the reviewed project files from a dedicated project
+SET-PULSE Practice is a public, standalone learning project using synthetic data.
+It is not part of the flagship SET-PULSE engine. Publish only the reviewed project files from a dedicated project
 directory. Do not stage a home directory or upload Git metadata, local build output,
 credentials, real market data, or backup branches.
 

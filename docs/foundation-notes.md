@@ -1,9 +1,8 @@
 # What I wanted to learn before building SET-PULSE
 
-This is a practice repo, not an early release of the flagship. I built it to
-check that I understand the hard parts before I try to put them together for
-real. The flagship will be a separate implementation. I'll carry the lessons
-and test ideas forward, not this code.
+I built this standalone practice repo to check my understanding of the basics.
+It is not an early release, prototype, or dependency of the separate SET-PULSE
+flagship. The flagship will not import, extend, or reuse this code.
 
 ## Run one small experiment
 
@@ -33,9 +32,9 @@ Details: [sequencing and failure handling](architecture/failure-model.md),
 [journal format](protocols/journal-format.md), and
 [replay digest](architecture/replay-determinism.md).
 
-## What I want the flagship to prove before measuring speed
+## Questions I still want to understand
 
-1. **Gap recovery.** Start with a synthetic session: apply messages 100–101,
+1. **Gap recovery.** As a learning exercise, start with a synthetic session: apply messages 100–101,
    then observe a heartbeat announcing 105. Buffer 104–105 without applying
    them; recover 102–103, then apply 102–105 exactly once. The final applied
    sequence should match an ordered baseline, including after overlap and
