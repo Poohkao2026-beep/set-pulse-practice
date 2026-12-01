@@ -1,0 +1,10 @@
+build/
+out/
+.cache/
+.vscode/
+*.exe
+*.pdb
+*.ilk
+*.obj
+*.log
+events.spl

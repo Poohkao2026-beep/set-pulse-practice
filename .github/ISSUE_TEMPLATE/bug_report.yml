@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible problem in the practice project
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Include the expected and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: List the command and synthetic input needed to reproduce it.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Compiler and platform
+    validations:
+      required: true

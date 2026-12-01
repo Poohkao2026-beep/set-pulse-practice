@@ -1,0 +1,22 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {"name":"debug","generator":"Ninja","binaryDir":"build/debug","cacheVariables":{"CMAKE_BUILD_TYPE":"Debug","CMAKE_CXX_COMPILER":"g++","CMAKE_EXPORT_COMPILE_COMMANDS":"ON"}},
+    {"name":"release","generator":"Ninja","binaryDir":"build/release","cacheVariables":{"CMAKE_BUILD_TYPE":"Release","CMAKE_CXX_COMPILER":"g++","CMAKE_EXPORT_COMPILE_COMMANDS":"ON"}},
+    {"name":"asan-ubsan","generator":"Ninja","binaryDir":"build/asan-ubsan","cacheVariables":{"CMAKE_BUILD_TYPE":"Release","CMAKE_CXX_COMPILER":"clang++","CMAKE_RC_COMPILER":"llvm-rc","SETPULSE_SANITIZERS":"ON"}},
+    {"name":"tsan","generator":"Ninja","binaryDir":"build/tsan","cacheVariables":{"CMAKE_BUILD_TYPE":"Debug","CMAKE_CXX_COMPILER":"clang++","CMAKE_RC_COMPILER":"llvm-rc","SETPULSE_TSAN":"ON"}},
+    {"name":"benchmark","generator":"Ninja","binaryDir":"build/benchmark","cacheVariables":{"CMAKE_BUILD_TYPE":"Release","CMAKE_CXX_COMPILER":"g++"}}
+  ],
+  "buildPresets": [
+    {"name":"debug","configurePreset":"debug"},
+    {"name":"release","configurePreset":"release"},
+    {"name":"asan-ubsan","configurePreset":"asan-ubsan"},
+    {"name":"tsan","configurePreset":"tsan"},
+    {"name":"benchmark","configurePreset":"benchmark"}
+  ],
+  "testPresets": [
+    {"name":"debug","configurePreset":"debug","output":{"outputOnFailure":true}},
+    {"name":"release","configurePreset":"release","output":{"outputOnFailure":true}},
+    {"name":"asan-ubsan","configurePreset":"asan-ubsan","output":{"outputOnFailure":true}}
+  ]
+}
