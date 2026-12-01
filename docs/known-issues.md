@@ -1,12 +1,5 @@
 # Known issues
 
-## P1 and P7 environment records
-
-The earlier blocker note did not identify P1 or P7 and stated that there were no open
-blockers. The tracked repository contains no descriptions of those items, attempted
-workarounds or missing prerequisites, so their status cannot be reported without
-inventing details.
-
 ## ThreadSanitizer
 
 The installed LLVM 23.1.6 Windows compiler targets `x86_64-pc-windows-msvc` and rejects

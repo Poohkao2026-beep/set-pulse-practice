@@ -1,7 +1,8 @@
 # SET-PULSE Practice
 
 This is where I practice the pieces I'll need before building the real SET-PULSE
-engine. The first question is simple: if I write a stream of events to disk and
+engine. The flagship will be written separately; the lessons and test ideas carry
+forward, not this code. The first question is simple: if I write a stream of events to disk and
 replay it twice, do I get the same result both times?
 
 The project is an offline C++20 exercise in ingestion, sequence checks, journaling,
@@ -12,7 +13,7 @@ orders, or trading strategies here, and no claim of SET protocol compatibility.
 
 | Area | Status | Notes |
 |---|---|---|
-| CMake build and unit tests | Working | The recorded Windows run and a fresh direct GCC 14.2 Linux build both passed the Debug and Release tests. Linux CMake and hosted Actions are not yet verified. |
+| CMake build and unit tests | Working | The recorded Windows run and a fresh direct GCC 14.2 Linux build both passed the Debug and Release tests. [GitHub's initial Linux CMake Debug run passed](https://github.com/Poohkao2026-beep/set-pulse-practice/actions/runs/46632093899). |
 | Bounded MPMC ring | Partial | Push/pop, shutdown flag and a 4-producer/4-consumer test; no successful TSan run yet. |
 | Synthetic events | Partial | Seeded Trade generation and canonical bytes; no feed adapter interface or historical reader. |
 | Sequence integrity | Partial | Basic sequence, duplicate, gap and out-of-order classification. |
@@ -21,7 +22,7 @@ orders, or trading strategies here, and no claim of SET protocol compatibility.
 | Market state | Partial | Last trade, volume, count and integer VWAP; overflow and quote state need work. |
 | Metrics and fuzzing | Not verified | No implementation or fuzz target is present. |
 | Sanitizers | Partial | ASan/UBSan passes; TSan is unsupported by the installed Windows Clang target. |
-| GitHub Actions | Not verified | The workflow has not run on GitHub. |
+| GitHub Actions | Linux Debug verified | The initial GitHub Linux build and test passed; this workflow does not run Windows. |
 
 ## Build and test
 
@@ -66,6 +67,8 @@ implemented.
 - `docs/`: architecture, schemas, operations, decisions and measured results
 
 ## Documentation
+
+Start with [Foundation notes](docs/foundation-notes.md): what I tested, what I learned, and what I want to prove separately in the flagship.
 
 - [Architecture overview](docs/architecture/overview.md)
 - [Concurrency contract](docs/architecture/concurrency.md)
