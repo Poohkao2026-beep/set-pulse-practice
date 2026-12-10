@@ -86,11 +86,12 @@ RecoveredJournal recover_journal(const std::string &path) {
     }
     const auto size = load_le<std::uint32_t>(bytes.data() + offset);
     const auto checksum = load_le<std::uint32_t>(bytes.data() + offset + 4U);
-    offset += record_header_size;
-    if (size != trade_payload_size || bytes.size() - offset < size) {
+    if (size != trade_payload_size || bytes.size() - offset - record_header_size < size) {
+      // Count the partial record's header too: everything from here on is unusable.
       result.truncated_bytes += bytes.size() - offset;
       break;
     }
+    offset += record_header_size;
     const std::uint8_t *payload = bytes.data() + offset;
     offset += size;
     if (crc32c(payload, size) != checksum) {

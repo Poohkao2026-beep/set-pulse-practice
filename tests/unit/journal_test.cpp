@@ -25,6 +25,21 @@ int run_journal_tests() {
   recovered = setpulse::recover_journal(path.string());
   if (recovered.truncated_bytes != 2U)
     return 1;
+
+  // A torn final record: two whole records, then 20 bytes cut from the end.
+  {
+    setpulse::JournalWriter torn_writer(path.string());
+    if (!torn_writer.append(trade) || !torn_writer.append(trade) || !torn_writer.close())
+      return 1;
+  }
+  std::filesystem::resize_file(path, std::filesystem::file_size(path) - 20U);
+  recovered = setpulse::recover_journal(path.string());
+  // Each record is an 8-byte header plus a 44-byte payload; 52 - 20 = 32 bytes remain.
+  if (recovered.trades.size() != 1U || recovered.truncated_bytes != 32U) {
+    std::cerr << "[FAIL] torn record: trades=" << recovered.trades.size()
+              << " truncated_bytes=" << recovered.truncated_bytes << "\n";
+    return 1;
+  }
   setpulse::JournalWriter corrupt_writer(path.string());
   if (!corrupt_writer.append(setpulse::TradeEvent{3U, 4U, 43U, 7U, 100U, 5U}))
     return 1;

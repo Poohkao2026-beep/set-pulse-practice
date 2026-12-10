@@ -15,6 +15,8 @@ Notable changes to this project are recorded here.
 ### Fixed
 
 - `setpulse-ingest` now reports a failed close instead of exiting with success.
+- A torn final record is counted in full in `truncated_bytes`; the 8-byte record
+  header was previously left out.
 
 ## [0.1.0] - 2026-12-01
 
