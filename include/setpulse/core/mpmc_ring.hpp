@@ -42,57 +42,9 @@ public:
     }
   }
 
-  RingPushStatus try_push(const T &value) {
-    if (shutdown_.load(std::memory_order_acquire)) {
-      return RingPushStatus::ShutDown;
-    }
-    std::size_t position = enqueue_position_.load(std::memory_order_relaxed);
-    while (true) {
-      const std::size_t index = position & (Capacity - 1);
-      Slot &slot = slots_[index];
-      const std::size_t sequence = slot.sequence.load(std::memory_order_acquire);
-      const std::intptr_t difference =
-          static_cast<std::intptr_t>(sequence) - static_cast<std::intptr_t>(position);
-      if (difference == 0) {
-        if (enqueue_position_.compare_exchange_weak(
-                position, position + 1, std::memory_order_relaxed, std::memory_order_relaxed)) {
-          ::new (static_cast<void *>(&slot.storage)) T(value);
-          slot.sequence.store(position + 1, std::memory_order_release);
-          return RingPushStatus::Pushed;
-        }
-      } else if (difference < 0) {
-        return RingPushStatus::Full;
-      } else {
-        position = enqueue_position_.load(std::memory_order_relaxed);
-      }
-    }
-  }
+  RingPushStatus try_push(const T &value) { return try_emplace(value); }
 
-  RingPushStatus try_push(T &&value) {
-    if (shutdown_.load(std::memory_order_acquire)) {
-      return RingPushStatus::ShutDown;
-    }
-    std::size_t position = enqueue_position_.load(std::memory_order_relaxed);
-    while (true) {
-      const std::size_t index = position & (Capacity - 1);
-      Slot &slot = slots_[index];
-      const std::size_t sequence = slot.sequence.load(std::memory_order_acquire);
-      const std::intptr_t difference =
-          static_cast<std::intptr_t>(sequence) - static_cast<std::intptr_t>(position);
-      if (difference == 0) {
-        if (enqueue_position_.compare_exchange_weak(
-                position, position + 1, std::memory_order_relaxed, std::memory_order_relaxed)) {
-          ::new (static_cast<void *>(&slot.storage)) T(std::move(value));
-          slot.sequence.store(position + 1, std::memory_order_release);
-          return RingPushStatus::Pushed;
-        }
-      } else if (difference < 0) {
-        return RingPushStatus::Full;
-      } else {
-        position = enqueue_position_.load(std::memory_order_relaxed);
-      }
-    }
-  }
+  RingPushStatus try_push(T &&value) { return try_emplace(std::move(value)); }
 
   template <typename... Args> RingPushStatus try_emplace(Args &&...args) {
     if (shutdown_.load(std::memory_order_acquire)) {

@@ -17,19 +17,18 @@ orders, or trading strategies here, and no claim of SET protocol compatibility.
 | Bounded MPMC ring | Partial | Push/pop, shutdown flag and a 4-producer/4-consumer test; no successful TSan run yet. |
 | Synthetic events | Partial | Seeded Trade generation and canonical bytes; no feed adapter interface or historical reader. |
 | Sequence integrity | Partial | Basic sequence, duplicate, gap and out-of-order classification. |
-| Journal | Partial | Append, CRC32C scan and recovery; no segment rotation or durable `fsync`. |
+| Journal | Partial | Append, CRC32C scan and recovery with explicit little-endian decoding; no segment rotation or durable `fsync`. |
 | Replay | Partial | Ordered journal scan and deterministic digest; timing and range modes are absent. |
 | Market state | Partial | Last trade, volume, count and integer VWAP; overflow and quote state need work. |
 | Metrics and fuzzing | Not verified | No implementation or fuzz target is present. |
-| Sanitizers | Partial | ASan/UBSan passes; TSan is unsupported by the installed Windows Clang target. |
-| GitHub Actions | Linux Debug verified | The initial GitHub Linux build and test passed; this workflow does not run Windows. |
+| Sanitizers | Working on Linux | ASan/UBSan and TSan pass with GCC 13 on Linux and run in CI. TSan is unavailable on the Windows Clang target. |
+| GitHub Actions | Linux | Debug, Release, ASan/UBSan and TSan jobs on Ubuntu with GCC; Windows is not built in CI. |
 
 ## Build and test
 
-Use CMake 3.28 or newer, Ninja, and a C++20-capable GCC. Run these commands
-from a dedicated checkout of this repository, not your home directory.
+Use CMake 3.28 or newer, Ninja, and a C++20-capable GCC.
 
-```powershell
+```sh
 cmake --preset debug
 cmake --build --preset debug
 ctest --preset debug
@@ -43,15 +42,14 @@ ctest --preset release
 
 Run these commands from the repository root after building the release preset:
 
-```powershell
-.\build\release\setpulse-ingest.exe --seed 42 --count 1000 --output events.spl
-.\build\release\setpulse-replay.exe --input events.spl
-.\build\release\setpulse-inspect.exe --input events.spl
+```sh
+./build/release/setpulse-ingest --seed 42 --count 1000 --output events.spl
+./build/release/setpulse-replay --input events.spl
+./build/release/setpulse-inspect --input events.spl
 ```
 
-On Linux, run the same commands using paths such as `./build/release/setpulse-ingest`
-and omit the `.exe` suffix. Replay reports a digest. With the same journal, two
-runs should agree; inspect should report 1,000 records and no corrupt or truncated
+On Windows, use `.\build\release\setpulse-ingest.exe` and so on. Replay reports a digest. With the same journal, two
+runs should agree (seed 42 with 1,000 records gives `10628449459779512318`); inspect should report 1,000 records and no corrupt or truncated
 bytes for this demo.
 
 The programs identify output as synthetic. The current CLI supports only these basic
@@ -60,11 +58,11 @@ implemented.
 
 ## Repository layout
 
-- `include/setpulse/`, `src/`: public types and core processing
+- `include/setpulse/`, `src/`: public types, the shared byte codec and core processing
 - `apps/`: synthetic ingest, replay and inspection tools
 - `tests/`: unit, property and concurrency tests
 - `benchmarks/`: standalone MPMC microbenchmark
-- `docs/`: architecture, schemas, operations, decisions and measured results
+- `docs/`: architecture, schemas, toolchain notes and measured results
 
 ## Documentation
 
@@ -78,7 +76,7 @@ Start with [Foundation notes](docs/foundation-notes.md): what I tested, what I l
 - [Failure model](docs/architecture/failure-model.md)
 - [Benchmark results](docs/performance/benchmarks.md)
 - [Known issues](docs/known-issues.md)
-- [Development notes](docs/development-notes.md)
+- [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Tooling

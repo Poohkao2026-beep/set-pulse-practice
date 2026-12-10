@@ -2,13 +2,9 @@
 
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include <iostream>
 
 int run_journal_tests() {
-  const auto open_mode = [](std::ios::openmode left, std::ios::openmode right) {
-    return std::bit_or<std::ios::openmode>{}(left, right);
-  };
   const std::filesystem::path path =
       std::filesystem::temp_directory_path() / "setpulse-journal-test.spl";
   setpulse::JournalWriter writer(path.string());
@@ -23,7 +19,7 @@ int run_journal_tests() {
   setpulse::RecoveredJournal recovered = setpulse::recover_journal(path.string());
   if (recovered.trades.size() != 1U || recovered.trades[0].source_sequence != 42U)
     return 1;
-  std::ofstream truncate(path, open_mode(std::ios::binary, std::ios::trunc));
+  std::ofstream truncate(path, std::ios::binary | std::ios::trunc);
   truncate.write("SP", 2);
   truncate.close();
   recovered = setpulse::recover_journal(path.string());
@@ -33,8 +29,7 @@ int run_journal_tests() {
   if (!corrupt_writer.append(setpulse::TradeEvent{3U, 4U, 43U, 7U, 100U, 5U}))
     return 1;
   corrupt_writer.close();
-  std::fstream corruption(path,
-                          open_mode(open_mode(std::ios::binary, std::ios::in), std::ios::out));
+  std::fstream corruption(path, std::ios::binary | std::ios::in | std::ios::out);
   corruption.seekp(24U, std::ios::beg);
   char byte = 0;
   corruption.read(&byte, 1);

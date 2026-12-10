@@ -14,7 +14,7 @@ operation.
 | 5 | 0.0194462 s | 51.42393 million |
 | Median | 0.0185900 s | 53.79236 million |
 | Observed throughput range | — | 51.42393–55.04729 million |
-| CPU | Intel Core i9-14900HX, 24 cores / 32 threads, hybrid |
+| CPU | Intel Core i9-14900HX, 24 cores / 32 threads, P/E hybrid, 36 MB L3 |
 | Memory | 23.7 GiB |
 | OS | Windows x64 |
 | Compiler | GCC/G++ 16.2.0 |

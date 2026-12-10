@@ -22,22 +22,16 @@ int main(int argc, char **argv) {
     setpulse::JournalWriter writer(output);
     setpulse::SplitMix64 random(seed);
     for (std::size_t i = 0; i < count; ++i) {
-      setpulse::TradeEvent trade{1700000000000000000ULL + i,
-                                 i,
-                                 i,
-                                 100U + static_cast<std::uint32_t>(random.next() % 3U),
-                                 100000LL + static_cast<std::int64_t>(random.next() % 1000U),
-                                 1ULL + random.next() % 100ULL};
-      if (!writer.append(trade))
+      if (!writer.append(setpulse::next_synthetic_trade(random, i)))
         return 1;
     }
     writer.sync();
-    writer.close();
-    const int written = std::printf("SYNTHETIC setpulse-ingest: seed=%llu records=%zu output=%s\n",
-                                    static_cast<unsigned long long>(seed), count, output.c_str());
-    if (written < 0) {
+    if (!writer.close()) {
+      std::fprintf(stderr, "setpulse-ingest: failed to write %s\n", output.c_str());
       return 1;
     }
+    std::printf("SYNTHETIC setpulse-ingest: seed=%llu records=%zu output=%s\n",
+                static_cast<unsigned long long>(seed), count, output.c_str());
     return 0;
   } catch (const std::exception &error) {
     std::fprintf(stderr, "setpulse-ingest: %s\n", error.what());

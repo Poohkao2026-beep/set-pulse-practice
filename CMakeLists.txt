@@ -16,9 +16,6 @@ enable_testing()
 if(SETPULSE_SANITIZERS)
   if(MSVC)
     add_compile_options(/fsanitize=address)
-  elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    add_compile_options(-fsanitize=address,undefined)
-    add_link_options(-fsanitize=address,undefined)
   else()
     add_compile_options(-fsanitize=address,undefined)
     add_link_options(-fsanitize=address,undefined)
@@ -26,8 +23,8 @@ if(SETPULSE_SANITIZERS)
 endif()
 
 if(SETPULSE_TSAN)
-  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "TSan requires Clang")
+  if(MSVC)
+    message(FATAL_ERROR "ThreadSanitizer requires GCC or Clang")
   endif()
   add_compile_options(-fsanitize=thread)
   add_link_options(-fsanitize=thread)
@@ -45,6 +42,7 @@ add_executable(setpulse_tests
   tests/unit/test_main.cpp
   tests/unit/ring_buffer_test.cpp
   tests/unit/event_test.cpp
+  tests/unit/codec_test.cpp
   tests/unit/synthetic_test.cpp
   tests/unit/sequence_test.cpp
   tests/unit/journal_test.cpp

@@ -7,11 +7,39 @@ on:
 jobs:
   gcc:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        preset: [debug, release]
     steps:
       - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Configure
-        run: cmake --preset debug
+        run: cmake --preset ${{ matrix.preset }}
       - name: Build
-        run: cmake --build --preset debug
+        run: cmake --build --preset ${{ matrix.preset }}
       - name: Test
-        run: ctest --preset debug
+        run: ctest --preset ${{ matrix.preset }}
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - name: asan-ubsan
+            flag: SETPULSE_SANITIZERS
+          - name: tsan
+            flag: SETPULSE_TSAN
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      # TSan's shadow memory layout fails with the runner's default ASLR entropy.
+      - name: Reduce ASLR entropy
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: cmake -S . -B build/${{ matrix.name }} -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=g++ -D${{ matrix.flag }}=ON
+      - name: Build
+        run: cmake --build build/${{ matrix.name }}
+      - name: Test
+        run: ctest --test-dir build/${{ matrix.name }} --output-on-failure
