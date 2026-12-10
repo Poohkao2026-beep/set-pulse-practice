@@ -1,10 +1,6 @@
 #include "setpulse/journal.hpp"
 
-#include "setpulse/synthetic.hpp"
-
-#include <array>
-#include <cstring>
-#include <functional>
+#include "setpulse/codec.hpp"
 
 namespace setpulse {
 
@@ -21,27 +17,24 @@ std::uint32_t crc32c(const std::uint8_t *data, std::size_t size) noexcept {
 
 namespace {
 constexpr std::uint32_t magic = 0x504d5453U;
-constexpr std::uint32_t record_size = 44U;
+constexpr std::uint32_t format_version = 1U;
+constexpr std::size_t header_size = 16U;
+constexpr std::size_t record_header_size = 8U;
 
-std::ios::openmode combine_open_modes(std::ios::openmode left, std::ios::openmode right) {
-  return std::bit_or<std::ios::openmode>{}(left, right);
-}
-
-void put_u32(std::ofstream &stream, std::uint32_t value) {
-  std::array<std::uint8_t, 4> bytes{
-      static_cast<std::uint8_t>(value), static_cast<std::uint8_t>(value >> 8U),
-      static_cast<std::uint8_t>(value >> 16U), static_cast<std::uint8_t>(value >> 24U)};
+void write_bytes(std::ofstream &stream, const std::vector<std::uint8_t> &bytes) {
   stream.write(reinterpret_cast<const char *>(bytes.data()),
                static_cast<std::streamsize>(bytes.size()));
 }
 } // namespace
 
 JournalWriter::JournalWriter(const std::string &path)
-    : stream_(path, combine_open_modes(std::ios::binary, std::ios::trunc)) {
-  put_u32(stream_, magic);
-  put_u32(stream_, 1U);
-  put_u32(stream_, record_size);
-  put_u32(stream_, 0U);
+    : stream_(path, std::ios::binary | std::ios::trunc) {
+  std::vector<std::uint8_t> header;
+  append_le(header, magic);
+  append_le(header, format_version);
+  append_le(header, static_cast<std::uint32_t>(trade_payload_size));
+  append_le(header, std::uint32_t{0});
+  write_bytes(stream_, header);
   stream_.flush();
 }
 
@@ -49,11 +42,13 @@ bool JournalWriter::append(const TradeEvent &trade) {
   if (!stream_) {
     return false;
   }
-  const std::vector<std::uint8_t> bytes = serialize_trade(trade);
-  put_u32(stream_, static_cast<std::uint32_t>(bytes.size()));
-  put_u32(stream_, crc32c(bytes.data(), bytes.size()));
-  stream_.write(reinterpret_cast<const char *>(bytes.data()),
-                static_cast<std::streamsize>(bytes.size()));
+  const TradePayload payload = encode_trade(trade);
+  std::vector<std::uint8_t> record;
+  record.reserve(record_header_size + payload.size());
+  append_le(record, static_cast<std::uint32_t>(payload.size()));
+  append_le(record, crc32c(payload.data(), payload.size()));
+  record.insert(record.end(), payload.begin(), payload.end());
+  write_bytes(stream_, record);
   ++accepted_;
   return stream_.good();
 }
@@ -67,61 +62,43 @@ bool JournalWriter::close() {
 
 RecoveredJournal recover_journal(const std::string &path) {
   RecoveredJournal result;
-  std::ifstream stream(path, std::ios::binary);
+  std::ifstream stream(path, std::ios::binary | std::ios::ate);
   if (!stream) {
     return result;
   }
-  stream.seekg(0, std::ios::end);
   const std::streamoff length = stream.tellg();
-  stream.seekg(0, std::ios::beg);
-  if (length < 16) {
+  if (length < static_cast<std::streamoff>(header_size)) {
     result.truncated_bytes = static_cast<std::uint64_t>(length);
     return result;
   }
   std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
+  stream.seekg(0, std::ios::beg);
   stream.read(reinterpret_cast<char *>(bytes.data()), length);
-  if (bytes.size() < 16U) {
-    return result;
-  }
-  const std::uint32_t stored_magic =
-      static_cast<std::uint32_t>(bytes[0]) | (static_cast<std::uint32_t>(bytes[1]) << 8U) |
-      (static_cast<std::uint32_t>(bytes[2]) << 16U) | (static_cast<std::uint32_t>(bytes[3]) << 24U);
-  if (stored_magic != magic) {
+
+  if (load_le<std::uint32_t>(bytes.data()) != magic) {
     ++result.corrupted_records;
   }
-  std::size_t offset = 16U;
+  std::size_t offset = header_size;
   while (offset < bytes.size()) {
-    if (bytes.size() - offset < 8U) {
+    if (bytes.size() - offset < record_header_size) {
       result.truncated_bytes += bytes.size() - offset;
       break;
     }
-    std::uint32_t size = static_cast<std::uint32_t>(bytes[offset]) |
-                         (static_cast<std::uint32_t>(bytes[offset + 1U]) << 8U) |
-                         (static_cast<std::uint32_t>(bytes[offset + 2U]) << 16U) |
-                         (static_cast<std::uint32_t>(bytes[offset + 3U]) << 24U);
-    std::uint32_t checksum = static_cast<std::uint32_t>(bytes[offset + 4U]) |
-                             (static_cast<std::uint32_t>(bytes[offset + 5U]) << 8U) |
-                             (static_cast<std::uint32_t>(bytes[offset + 6U]) << 16U) |
-                             (static_cast<std::uint32_t>(bytes[offset + 7U]) << 24U);
-    offset += 8U;
-    if (size != record_size || bytes.size() - offset < size) {
+    const auto size = load_le<std::uint32_t>(bytes.data() + offset);
+    const auto checksum = load_le<std::uint32_t>(bytes.data() + offset + 4U);
+    if (size != trade_payload_size || bytes.size() - offset - record_header_size < size) {
+      // Count the partial record's header too: everything from here on is unusable.
       result.truncated_bytes += bytes.size() - offset;
       break;
     }
-    if (crc32c(bytes.data() + offset, size) != checksum) {
+    offset += record_header_size;
+    const std::uint8_t *payload = bytes.data() + offset;
+    offset += size;
+    if (crc32c(payload, size) != checksum) {
       ++result.corrupted_records;
-      offset += size;
       continue;
     }
-    TradeEvent trade{};
-    std::memcpy(&trade.wall_clock_ns, bytes.data() + offset, 8U);
-    std::memcpy(&trade.monotonic_ns, bytes.data() + offset + 8U, 8U);
-    std::memcpy(&trade.source_sequence, bytes.data() + offset + 16U, 8U);
-    std::memcpy(&trade.instrument_id, bytes.data() + offset + 24U, 4U);
-    std::memcpy(&trade.price_ticks, bytes.data() + offset + 28U, 8U);
-    std::memcpy(&trade.quantity, bytes.data() + offset + 36U, 8U);
-    result.trades.push_back(trade);
-    offset += size;
+    result.trades.push_back(decode_trade(payload));
   }
   return result;
 }

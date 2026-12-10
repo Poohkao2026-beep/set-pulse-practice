@@ -8,6 +8,6 @@ corrupted-record count and once for the truncated-byte count.
 
 Identical recovered trades and recovery counts produce the same digest. The digest is not
 cryptographic and does not include application configuration or source-code version.
-The current reader reconstructs fields using host-native `memcpy`; cross-endian replay
-has not been verified. Timed replay, injectable clocks and state snapshots are not
+Fields are encoded and decoded explicitly as little-endian, so the digest does not depend
+on host byte order; this has only been run on little-endian machines. Timed replay, injectable clocks and state snapshots are not
 implemented.

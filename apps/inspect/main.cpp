@@ -13,14 +13,10 @@ int main(int argc, char **argv) {
         input = argv[++i];
     }
     const setpulse::RecoveredJournal journal = setpulse::recover_journal(input);
-    const int written = std::printf("SYNTHETIC setpulse-inspect: records=%zu corrupted=%llu "
-                                    "truncated_bytes=%llu\n",
-                                    journal.trades.size(),
-                                    static_cast<unsigned long long>(journal.corrupted_records),
-                                    static_cast<unsigned long long>(journal.truncated_bytes));
-    if (written < 0) {
-      return 1;
-    }
+    std::printf("SYNTHETIC setpulse-inspect: records=%zu corrupted=%llu "
+                "truncated_bytes=%llu\n",
+                journal.trades.size(), static_cast<unsigned long long>(journal.corrupted_records),
+                static_cast<unsigned long long>(journal.truncated_bytes));
     return 0;
   } catch (const std::exception &error) {
     std::fprintf(stderr, "setpulse-inspect: %s\n", error.what());

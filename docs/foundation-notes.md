@@ -23,7 +23,7 @@ pipeline either.
 | --- | --- | --- |
 | How do I notice a gap? | A single sequence tracker labels the expected value, an immediate duplicate, older values, and forward gaps. | A real feed needs a declared sequence scope and reset rule. This tracker does not buffer future events or recover a gap. |
 | What happens when a queue fills? | A bounded ring reports full or shutdown. A synthetic four-producer/four-consumer test compares aggregate totals. | The caller still chooses what to do. A push racing with shutdown may succeed; a stalled producer can delay delivery, and a throwing payload operation can leave a slot claimed. |
-| What can I recover from a file? | The reader verifies CRC32C, skips a full record with a bad checksum, and reports incomplete tails. | Opening the writer truncates the old file. A stream flush is not durability. The reader loads the whole file, uses native-endian field reads, and does not fully validate the header. |
+| What can I recover from a file? | The reader verifies CRC32C, skips a full record with a bad checksum, and reports incomplete tails. | Opening the writer truncates the old file. A stream flush is not durability. The reader loads the whole file and does not fully validate the header. |
 | Does replay match? | Ordered recovered fields and recovery counts feed a repeatable diagnostic digest. | A matching digest is not an event-by-event comparison. The 10,000-trade property check checks for a nonzero digest, not complete equivalence. |
 | Is the market math reliable? | Small synthetic inputs exercise last price, volume, count, and integer VWAP. | The sums can wrap; rejected numerator terms still change the denominator. Valid inputs, overflow policy, and both accumulator updates need one explicit contract. |
 
