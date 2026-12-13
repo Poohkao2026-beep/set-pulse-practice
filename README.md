@@ -14,15 +14,31 @@ orders, or trading strategies here, and no claim of SET protocol compatibility.
 | Area | Status | Notes |
 |---|---|---|
 | CMake build and unit tests | Working | The recorded Windows run and a fresh direct GCC 14.2 Linux build both passed the Debug and Release tests. [GitHub's initial Linux CMake Debug run passed](https://github.com/Poohkao2026-beep/set-pulse-practice/actions/runs/46632093899). |
-| Bounded MPMC ring | Partial | Push/pop, shutdown flag and a 4-producer/4-consumer test; no successful TSan run yet. |
+| Bounded MPMC ring | Working | Push/pop, shutdown flag and a 4-producer/4-consumer test, clean under ThreadSanitizer on Linux (GCC 13.3). |
 | Synthetic events | Partial | Seeded Trade generation and canonical bytes; no feed adapter interface or historical reader. |
 | Sequence integrity | Partial | Basic sequence, duplicate, gap and out-of-order classification. |
 | Journal | Partial | Append, CRC32C scan and recovery; no segment rotation or durable `fsync`. |
 | Replay | Partial | Ordered journal scan and deterministic digest; timing and range modes are absent. |
 | Market state | Partial | Last trade, volume, count and integer VWAP; overflow and quote state need work. |
 | Metrics and fuzzing | Not verified | No implementation or fuzz target is present. |
-| Sanitizers | Partial | ASan/UBSan passes; TSan is unsupported by the installed Windows Clang target. |
-| GitHub Actions | Linux Debug verified | The initial GitHub Linux build and test passed; this workflow does not run Windows. |
+| Sanitizers | Working on Linux | ASan/UBSan passes on Windows and Linux; TSan passes on Linux with the `tsan-gcc` preset and runs in CI. Windows Clang cannot run TSan. |
+| GitHub Actions | Linux Debug and TSan | Linux Debug build and test, plus a ThreadSanitizer job; this workflow does not run Windows. |
+
+## Measured performance
+
+Linux, 4-vCPU Intel Xeon @ 2.30 GHz VM, GCC 13.3 Release, 13 December 2026. Every run checks
+its own output before it is counted. Full table and method in
+[Benchmark results](docs/performance/benchmarks.md).
+
+| Case | Median |
+|---|---:|
+| Ring, single thread push + pop | 89.8 million pairs/s |
+| Ring, 1 producer to 1 consumer | 7.5 million items/s |
+| Ring, 2 producers to 2 consumers | 2.7 million items/s |
+| Journal append, CRC32C framed | 2.3 million records/s |
+| Journal recover + deterministic replay | 2.1 million records/s |
+
+Replaying the same 1,000,000-trade journal 16 times gave the same digest every time.
 
 ## Build and test
 
@@ -63,7 +79,7 @@ implemented.
 - `include/setpulse/`, `src/`: public types and core processing
 - `apps/`: synthetic ingest, replay and inspection tools
 - `tests/`: unit, property and concurrency tests
-- `benchmarks/`: standalone MPMC microbenchmark
+- `benchmarks/`: single-thread ring microbenchmark and the validated multi-threaded pipeline benchmark
 - `docs/`: architecture, schemas, operations, decisions and measured results
 
 ## Documentation

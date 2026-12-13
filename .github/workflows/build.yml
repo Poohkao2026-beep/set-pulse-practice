@@ -15,3 +15,23 @@ jobs:
         run: cmake --build --preset debug
       - name: Test
         run: ctest --preset debug
+
+  tsan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allow TSan memory layout
+        # Newer runner kernels use more ASLR bits than older TSan runtimes accept.
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: cmake --preset tsan-gcc
+      - name: Build
+        run: cmake --build --preset tsan-gcc
+      - name: Test
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: ctest --preset tsan-gcc
+      - name: Pipeline benchmark under TSan
+        env:
+          TSAN_OPTIONS: halt_on_error=1
+        run: ./build/tsan-gcc/setpulse-pipeline-benchmark 1

@@ -14,5 +14,5 @@ Recorded on 2026-12-01.
 | LLDB | LLVM 23.1.6 |
 | Python | 3.15.2 |
 
-Debug and release presets use GCC. ASan/UBSan uses LLVM Clang. The TSan preset is
-provided for supported targets; the installed Windows Clang target rejects TSan.
+Debug and release presets use GCC. ASan/UBSan uses LLVM Clang. The `tsan` preset uses
+Clang; the installed Windows Clang target rejects TSan, so Linux uses the `tsan-gcc` preset.
