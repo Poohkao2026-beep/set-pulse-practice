@@ -26,8 +26,8 @@ if(SETPULSE_SANITIZERS)
 endif()
 
 if(SETPULSE_TSAN)
-  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "TSan requires Clang")
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+    message(FATAL_ERROR "TSan requires Clang or GCC")
   endif()
   add_compile_options(-fsanitize=thread)
   add_link_options(-fsanitize=thread)
@@ -78,3 +78,7 @@ target_link_libraries(setpulse-inspect PRIVATE setpulse_core)
 
 add_executable(setpulse-mpmc-benchmark benchmarks/mpmc.cpp)
 target_link_libraries(setpulse-mpmc-benchmark PRIVATE setpulse_core)
+
+find_package(Threads REQUIRED)
+add_executable(setpulse-pipeline-benchmark benchmarks/pipeline.cpp)
+target_link_libraries(setpulse-pipeline-benchmark PRIVATE setpulse_core Threads::Threads)

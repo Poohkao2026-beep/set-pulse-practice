@@ -3,9 +3,10 @@
 ## ThreadSanitizer
 
 The installed LLVM 23.1.6 Windows compiler targets `x86_64-pc-windows-msvc` and rejects
-`-fsanitize=thread` during dependency scanning. Adding LLVM's resource compiler allowed
-the preset to configure, but did not make TSan available. A supported Linux Clang runtime
-is still needed to verify the MPMC queue under TSan.
+`-fsanitize=thread`, so TSan cannot run on the Windows machine. On Linux, the new
+`tsan-gcc` preset (GCC 13.3) builds and runs the full test suite, including the
+4-producer/4-consumer ring test, and the multi-threaded pipeline benchmark with no
+ThreadSanitizer reports (13 December 2026). CI runs the same preset on every push.
 
 ## Recovery and state limits
 
@@ -18,5 +19,7 @@ can overflow, and sequence state is not partitioned by feed/session.
 
 Historical and versioned fixture readers, richer synthetic fault modes, recovery
 boundaries, timed/step replay, quote state, metrics, and fuzz targets are not implemented.
-The benchmark is single-threaded, unpinned and has no warm-up; its numbers are a local
-microbenchmark result, not a throughput guarantee.
+`setpulse-mpmc-benchmark` is single-threaded, unpinned and has no warm-up.
+`setpulse-pipeline-benchmark` adds multi-threaded ring runs and journal append/replay runs
+with a warm-up and validation, but it is still unpinned. Neither result is a throughput
+guarantee.

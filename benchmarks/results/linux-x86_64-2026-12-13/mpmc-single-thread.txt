@@ -1,0 +1,11 @@
+SYNTHETIC benchmark: operations=1000000 seconds=0.01112684 events_per_second=8.987276e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01113895 events_per_second=8.977509e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01113218 events_per_second=8.982963e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01115585 events_per_second=8.96391e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01111719 events_per_second=8.99508e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01119284 events_per_second=8.934286e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01126667 events_per_second=8.875738e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01111984 events_per_second=8.992931e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01109737 events_per_second=9.01114e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01126608 events_per_second=8.876205e+07
+SYNTHETIC benchmark: operations=1000000 seconds=0.01142315 events_per_second=8.754152e+07

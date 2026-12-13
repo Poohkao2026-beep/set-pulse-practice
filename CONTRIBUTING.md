@@ -38,5 +38,10 @@ cmake --build --preset tsan
 ```
 
 The ASan/UBSan preset is verified on the documented Windows LLVM toolchain. Windows
-Clang currently rejects the TSan flag; use a supported Linux Clang toolchain to verify
-ThreadSanitizer.
+Clang currently rejects the TSan flag. On Linux, run ThreadSanitizer with GCC:
+
+```sh
+cmake --preset tsan-gcc
+cmake --build --preset tsan-gcc
+ctest --preset tsan-gcc
+```

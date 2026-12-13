@@ -12,3 +12,11 @@ Recorded on 2026-12-01. These values describe the actual test machine.
 - Governor: not yet benchmarked
 - GPU: Intel UHD Graphics and NVIDIA GeForce RTX 5070 Laptop GPU
 - GPU code: explicitly out of scope
+
+## Linux run, 2026-12-13
+
+- CPU: Intel Xeon @ 2.30 GHz, 4 vCPUs, KVM guest on a shared cloud host
+- RAM: 15 GiB
+- OS: Linux 6.18, Ubuntu 24.04 userland
+- Compiler: GCC 13.3.0 (`release` and `tsan-gcc` presets)
+- Pinning and governor: not controlled
