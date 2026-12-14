@@ -23,7 +23,11 @@ int main(int argc, char **argv) {
     if (written < 0) {
       return 1;
     }
-    return 0;
+    // A record that failed its CRC32C check is lost data, so scripts and CI
+    // must be able to see it without parsing the line. A torn tail
+    // (truncated_bytes) is the expected result of a crash mid-append and
+    // still exits 0.
+    return journal.corrupted_records > 0 ? 3 : 0;
   } catch (const std::exception &error) {
     std::fprintf(stderr, "setpulse-replay: %s\n", error.what());
     return 2;
