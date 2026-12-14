@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import unittest
+from unittest import mock
 
 import verify
 
@@ -36,6 +37,13 @@ class FlipBitTests(unittest.TestCase):
     def test_rejects_out_of_range(self):
         with self.assertRaises(ValueError):
             verify.flip_bit(b"ab", 2)
+
+
+class DoctorTests(unittest.TestCase):
+    def test_unreadable_proc_file_is_not_a_crash(self):
+        with mock.patch.object(verify.Path, "read_text", side_effect=PermissionError("root only")):
+            result = verify.doctor(None)
+        self.assertIn("tools", result)
 
 
 class CliTests(unittest.TestCase):
