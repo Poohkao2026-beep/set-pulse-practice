@@ -4,7 +4,7 @@ One command checks every claim in the README that a machine can check.
 
 ```sh
 python3 tools/verify.py doctor            # can this machine run the checks?
-python3 tools/verify.py run --all         # release, asan-ubsan, tsan, replay, corruption, lint
+python3 tools/verify.py run --all         # release, asan-ubsan, tsan, replay, corruption, chaos, lint
 python3 tools/verify.py run replay --json # one check, machine-readable
 ```
 
@@ -19,6 +19,7 @@ It needs Python 3.9+, CMake 3.28+ and a C++20 compiler; `lint` also needs clang-
 | `tsan` | No data race in the 4×4 ring test or a one-run pipeline benchmark | Every interleaving |
 | `replay` | Seed 42 × 100,000 trades gives a journal with a pinned SHA-256, and replay gives the pinned digest twice | Determinism on big-endian or non-x86 targets |
 | `corruption` | One flipped bit is caught by CRC32C: replay and inspect exit 3 and lose exactly one record. A torn tail exits 0 and keeps every complete record | Recovery after a damaged length field |
+| `chaos` | 50 seeded runs damage a clean 2,000-record journal six ways: truncation, a torn write, and one bit flipped in a record, its CRC, its size field and the file header. A damaged record exits 3 and costs only that record; a cut or torn tail exits 0, keeps every complete record and counts every dropped byte; the digest is that of the surviving records; two replays print the same line. On Linux and macOS it also kills a live ingest of 2,000,000 records 50 times with SIGKILL and checks the file is a byte-identical prefix of a clean one | Damage that keeps a valid CRC32C, damage in two places at once, or durability: the writer flushes but does not fsync |
 | `lint` | clang-format clean; clang-tidy `bugprone-*` and `clang-analyzer-*` clean with warnings as errors | Other check families |
 
 `python3 tools/verify.py list` prints this from the code, so it cannot drift from what runs.
@@ -46,6 +47,15 @@ An intentional format change updates both values here and in `tools/verify.py` i
 | 3 | At least one corrupted record was skipped |
 
 Before this change, a corrupted journal exited 0 and a script could only notice by parsing the output. The `corruption` check fails against that older behaviour.
+
+## The chaos check
+
+`chaos` is the adversarial half of `corruption`. Its expected results come from the file layout alone (a 16-byte header, then 52-byte frames), not from what the reader happens to do, and the digest it expects is recomputed in Python from the surviving records. The first run, before the reader was fixed, found four faults:
+
+- A flipped bit in a frame's size field made replay stop and call the rest of the file a torn tail, exiting 0 with up to every later record lost.
+- A flipped bit in the header's version, record-size or reserved field went unnoticed.
+- A cut or torn tail was under-counted by 8 bytes whenever the frame header survived.
+- The same under-count showed after a SIGKILL during ingest.
 
 ## Troubleshooting
 
