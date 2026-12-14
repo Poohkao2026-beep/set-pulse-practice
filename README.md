@@ -21,8 +21,8 @@ orders, or trading strategies here, and no claim of SET protocol compatibility.
 | Replay | Partial | Ordered journal scan and deterministic digest; timing and range modes are absent. |
 | Market state | Partial | Last trade, volume, count and integer VWAP; overflow and quote state need work. |
 | Metrics and fuzzing | Not verified | No implementation or fuzz target is present. |
-| Sanitizers | Working on Linux | ASan/UBSan passes on Windows and Linux; TSan passes on Linux with the `tsan-gcc` preset and runs in CI. Windows Clang cannot run TSan. |
-| GitHub Actions | Linux Debug and TSan | Linux Debug build and test, plus a ThreadSanitizer job; this workflow does not run Windows. |
+| Sanitizers | Working on Linux | ASan/UBSan and TSan run in CI with GCC and Clang. Windows Clang cannot run TSan. |
+| GitHub Actions | Linux, GCC and Clang | `tools/verify.py` per check: Release, ASan/UBSan, TSan, golden replay, corruption detection, clang-format and clang-tidy. This workflow does not run Windows. |
 
 ## Measured performance
 
@@ -55,6 +55,17 @@ cmake --build --preset release
 ctest --preset release
 ```
 
+To run every check CI runs, in one command (Linux or macOS):
+
+```sh
+python3 tools/verify.py run --all
+```
+
+It also replays a pinned 100,000-trade journal and requires the same digest
+as the golden run, and flips one bit in a journal to prove CRC32C catches it.
+[Verification](docs/verification.md) says what each check proves and what it
+does not.
+
 ## Run
 
 Run these commands from the repository root after building the release preset:
@@ -69,6 +80,11 @@ On Linux, run the same commands using paths such as `./build/release/setpulse-in
 and omit the `.exe` suffix. Replay reports a digest. With the same journal, two
 runs should agree; inspect should report 1,000 records and no corrupt or truncated
 bytes for this demo.
+
+Exit status: 0 when every record passed its CRC32C check, 3 when replay or
+inspect skipped at least one corrupted record, 2 on an error such as a missing
+file, and 1 if the summary line could not be written. A truncated tail from an
+interrupted append is reported in `truncated_bytes` and still exits 0.
 
 The programs identify output as synthetic. The current CLI supports only these basic
 arguments; unsupported options such as replay speed and verification switches are not
@@ -93,6 +109,7 @@ Start with [Foundation notes](docs/foundation-notes.md): what I tested, what I l
 - [Replay determinism](docs/architecture/replay-determinism.md)
 - [Failure model](docs/architecture/failure-model.md)
 - [Benchmark results](docs/performance/benchmarks.md)
+- [Verification](docs/verification.md)
 - [Known issues](docs/known-issues.md)
 - [Development notes](docs/development-notes.md)
 - [Contributing](CONTRIBUTING.md)

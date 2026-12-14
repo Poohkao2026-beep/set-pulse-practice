@@ -8,3 +8,6 @@ out/
 *.obj
 *.log
 events.spl
+
+# Python bytecode from tools/
+__pycache__/

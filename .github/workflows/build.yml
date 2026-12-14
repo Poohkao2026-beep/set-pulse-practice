@@ -1,37 +1,68 @@
-name: SET-PULSE build
+name: SET-PULSE verify
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  gcc:
+  verifier-self-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake --preset debug
-      - name: Build
-        run: cmake --build --preset debug
-      - name: Test
-        run: ctest --preset debug
+        with:
+          persist-credentials: false
+      - name: Unit-test tools/verify.py
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
 
-  tsan:
+  check:
+    name: ${{ matrix.check }} (${{ matrix.cxx }})
+    needs: verifier-self-test
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [release, asan-ubsan, tsan, replay, corruption]
+        cxx: [g++, clang++]
+        include:
+          - { check: lint, cxx: clang++ }
     steps:
       - uses: actions/checkout@v4
-      - name: Allow TSan memory layout
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+          if [ "${{ matrix.cxx }}" = clang++ ]; then
+            major="$(clang++ -dumpversion | cut -d. -f1)"
+            sudo apt-get install -y "libclang-rt-${major}-dev" "clang-format-${major}" "clang-tidy-${major}" || true
+            for t in clang-format clang-tidy; do
+              command -v "$t" >/dev/null || sudo ln -sf "/usr/bin/$t-${major}" "/usr/local/bin/$t"
+            done
+          fi
+      - name: Allow the ThreadSanitizer memory layout
         # Newer runner kernels use more ASLR bits than older TSan runtimes accept.
         run: sudo sysctl vm.mmap_rnd_bits=28
-      - name: Configure
-        run: cmake --preset tsan-gcc
-      - name: Build
-        run: cmake --build --preset tsan-gcc
-      - name: Test
-        env:
-          TSAN_OPTIONS: halt_on_error=1
-        run: ctest --preset tsan-gcc
-      - name: Pipeline benchmark under TSan
-        env:
-          TSAN_OPTIONS: halt_on_error=1
-        run: ./build/tsan-gcc/setpulse-pipeline-benchmark 1
+      - name: Doctor
+        run: python3 tools/verify.py doctor --cxx ${{ matrix.cxx }}
+      - name: Verify
+        run: python3 tools/verify.py run ${{ matrix.check }} --cxx ${{ matrix.cxx }} --jobs 4
+      - name: Upload report and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-${{ matrix.check }}-${{ matrix.cxx }}
+          path: |
+            build/verify/report.json
+            build/verify/*.log
+          if-no-files-found: warn
