@@ -118,7 +118,7 @@ CHECKS: tuple[Check, ...] = (
           "A single flipped bit inside the journal is caught by CRC32C: replay and "
           f"inspect exit {EXIT_CORRUPTED} and lose exactly one record. A torn tail "
           "is reported as truncated bytes, exits 0, and keeps every complete record.",
-          "Recovery after a damaged length field; the reader does not resynchronise.",
+          "Damage outside a record's payload; the chaos check covers the size field and header.",
           RELEASE, ctest=False, scenario="corruption"),
     Check("chaos",
           f"{CHAOS_RUNS} seeded runs, each damaging a clean journal by truncation, a "

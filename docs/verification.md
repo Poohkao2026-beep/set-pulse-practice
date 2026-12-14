@@ -18,7 +18,7 @@ It needs Python 3.9+, CMake 3.28+ and a C++20 compiler; `lint` also needs clang-
 | `asan-ubsan` | No out-of-bounds access, use-after-free, leak or undefined behaviour on tested paths | Paths the tests never run |
 | `tsan` | No data race in the 4×4 ring test or a one-run pipeline benchmark | Every interleaving |
 | `replay` | Seed 42 × 100,000 trades gives a journal with a pinned SHA-256, and replay gives the pinned digest twice | Determinism on big-endian or non-x86 targets |
-| `corruption` | One flipped bit is caught by CRC32C: replay and inspect exit 3 and lose exactly one record. A torn tail exits 0 and keeps every complete record | Recovery after a damaged length field |
+| `corruption` | One flipped bit is caught by CRC32C: replay and inspect exit 3 and lose exactly one record. A torn tail exits 0 and keeps every complete record | Damage outside a record's payload; `chaos` covers the size field and header |
 | `chaos` | 50 seeded runs damage a clean 2,000-record journal six ways: truncation, a torn write, and one bit flipped in a record, its CRC, its size field and the file header. A damaged record exits 3 and costs only that record; a cut or torn tail exits 0, keeps every complete record and counts every dropped byte; the digest is that of the surviving records; two replays print the same line. On Linux and macOS it also kills a live ingest of 2,000,000 records 50 times with SIGKILL and checks the file is a byte-identical prefix of a clean one | Damage that keeps a valid CRC32C, damage in two places at once, or durability: the writer flushes but does not fsync |
 | `lint` | clang-format clean; clang-tidy `bugprone-*` and `clang-analyzer-*` clean with warnings as errors | Other check families |
 
@@ -41,10 +41,10 @@ An intentional format change updates both values here and in `tools/verify.py` i
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Every record passed its CRC32C check. A torn tail is reported in `truncated_bytes` and still exits 0, because an interrupted append is expected after a crash |
+| 0 | Every record passed its checks. A torn tail (fewer than 52 bytes after the last whole frame) is reported in `truncated_bytes` and still exits 0, because an interrupted append is expected after a crash |
 | 1 | The summary line could not be written |
 | 2 | An error, such as a missing file |
-| 3 | At least one corrupted record was skipped |
+| 3 | At least one corrupted record was skipped, or the file header was damaged |
 
 Before this change, a corrupted journal exited 0 and a script could only notice by parsing the output. The `corruption` check fails against that older behaviour.
 
@@ -56,6 +56,8 @@ Before this change, a corrupted journal exited 0 and a script could only notice 
 - A flipped bit in the header's version, record-size or reserved field went unnoticed.
 - A cut or torn tail was under-counted by 8 bytes whenever the frame header survived.
 - The same under-count showed after a SIGKILL during ingest.
+
+The reader now steps over fixed 52-byte frames, checks every header field and counts the whole torn tail. The writer builds each frame on the stack and writes it once, with the same bytes as before, so the golden journal hash and digest did not move. In a GCC 13 `-O3` build, `JournalWriter::append` used to call `operator new` (19 call sites after inlining) and `ostream::write` three times per record; it now makes one call, to `ostream::write` (`objdump -dr` on `journal.cpp.o`).
 
 ## Troubleshooting
 

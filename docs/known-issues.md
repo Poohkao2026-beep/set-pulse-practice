@@ -10,9 +10,11 @@ ThreadSanitizer reports (13 December 2026). CI runs the same preset on every pus
 
 ## Recovery and state limits
 
-The journal reader does not validate header version or header payload-size fields, does
-not resynchronize after malformed record lengths, and uses native `memcpy` when decoding
-fields. `ofstream::flush()` is not a durable-write operation. Market-state accumulators
+The journal reader checks every header field and counts a mismatch as one corrupted
+record, and it steps over a frame with a damaged size field because every frame is 52 bytes
+(see the `chaos` check in [verification.md](verification.md)). It still decodes the
+layout this build writes whatever the header says, so it cannot read another version, and
+it uses native `memcpy` when decoding fields, which assumes a little-endian host. `ofstream::flush()` is not a durable-write operation. Market-state accumulators
 can overflow, and sequence state is not partitioned by feed/session.
 
 ## Incomplete components
