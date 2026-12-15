@@ -21,8 +21,10 @@ import hashlib
 import json
 import os
 import platform
+import random
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -50,6 +52,20 @@ GOLDEN_JOURNAL_SHA256 = "e9d0dcf689e1948ebd7489125d12cf288c6df515d056820d62a63f4
 GOLDEN_DIGEST = 7387416633502481878
 
 EXIT_CORRUPTED = 3
+
+# Journal layout, from src/journal.cpp: a 16-byte file header (magic, version,
+# record size, reserved), then fixed frames of an 8-byte frame header (size,
+# CRC32C) and a 44-byte record.
+HEADER_BYTES = 16
+FRAME_BYTES = 52
+
+# The chaos check: CHAOS_RUNS seeded runs, each damaging a fresh copy of one
+# clean journal in every way in CHAOS_FAULTS, plus one SIGKILL of a live ingest.
+CHAOS_RUNS = 50
+CHAOS_SEED = 20261214
+CHAOS_COUNT = 2_000
+CHAOS_KILL_COUNT = 2_000_000
+CHAOS_FAULTS = ("truncate", "torn", "flip-payload", "flip-crc", "flip-size", "flip-header")
 SUMMARY = re.compile(
     r"records=(?P<records>\d+) corrupted=(?P<corrupted>\d+) "
     r"truncated_bytes=(?P<truncated>\d+)(?: digest=(?P<digest>\d+))?")
@@ -102,8 +118,19 @@ CHECKS: tuple[Check, ...] = (
           "A single flipped bit inside the journal is caught by CRC32C: replay and "
           f"inspect exit {EXIT_CORRUPTED} and lose exactly one record. A torn tail "
           "is reported as truncated bytes, exits 0, and keeps every complete record.",
-          "Recovery after a damaged length field; the reader does not resynchronise.",
+          "Damage outside a record's payload; the chaos check covers the size field and header.",
           RELEASE, ctest=False, scenario="corruption"),
+    Check("chaos",
+          f"{CHAOS_RUNS} seeded runs, each damaging a clean journal by truncation, a "
+          "torn write, and a bit flip in a record, its CRC, its size field and the "
+          "file header, plus a SIGKILL of a live ingest (POSIX only). Every damaged "
+          f"record makes replay exit {EXIT_CORRUPTED} and costs only that record; a torn "
+          "or killed tail exits 0 and keeps every complete record; the surviving "
+          "records replay to the same digest as an undamaged journal holding exactly "
+          "them; and two replays of the same file print the same line.",
+          "Damage that keeps a valid CRC32C (a collision), damage to more than one "
+          "place at once, or durability: ofstream::flush is not fsync.",
+          RELEASE, ctest=False, scenario="chaos"),
     Check("lint",
           "Every tracked C++ file matches .clang-format, and clang-tidy finds no "
           "bugprone-* or clang-analyzer-* issue with warnings treated as errors.",
@@ -130,6 +157,76 @@ def flip_bit(data: bytes, offset: int) -> bytes:
     out = bytearray(data)
     out[offset] ^= 0x01
     return bytes(out)
+
+
+FNV_OFFSET = 14695981039346656037
+FNV_PRIME = 1099511628211
+MASK64 = (1 << 64) - 1
+
+
+def records_of(data: bytes) -> list[bytes]:
+    """The 44-byte records of a clean journal, in order."""
+    return [data[HEADER_BYTES + FRAME_BYTES * i + 8: HEADER_BYTES + FRAME_BYTES * (i + 1)]
+            for i in range((len(data) - HEADER_BYTES) // FRAME_BYTES)]
+
+
+def fnv_records(records, start: int = FNV_OFFSET) -> int:
+    """FNV-1a over record bytes, as src/replay.cpp hashes each decoded trade.
+
+    The record layout is the trade's fields in order, little-endian, so the
+    hash of the decoded fields is the hash of the record bytes."""
+    value = start
+    for record in records:
+        for byte in record:
+            value = ((value ^ byte) * FNV_PRIME) & MASK64
+    return value
+
+
+def finish_digest(value: int, corrupted: int, truncated: int) -> int:
+    """The last two steps of replay_digest: fold in the two counts."""
+    value = ((value ^ corrupted) * FNV_PRIME) & MASK64
+    return ((value ^ truncated) * FNV_PRIME) & MASK64
+
+
+def chaos_case(fault: str, data: bytes, count: int, rng: random.Random) -> dict:
+    """Damage one copy of a clean journal of `count` records.
+
+    Returns the damaged bytes and what replay must report: its exit status,
+    the record, corrupted and truncated counts, and which undamaged bytes the
+    surviving records must replay like (`reference`)."""
+    if len(data) != HEADER_BYTES + FRAME_BYTES * count:
+        raise ValueError("data is not a clean journal of count records")
+    def frame(i: int) -> int:
+        return HEADER_BYTES + FRAME_BYTES * i
+    if fault == "truncate":
+        cut = rng.randrange(HEADER_BYTES, len(data))
+        kept = (cut - HEADER_BYTES) // FRAME_BYTES
+        return {"bytes": data[:cut], "exit": 0, "records": kept, "corrupted": 0,
+                "truncated": (cut - HEADER_BYTES) % FRAME_BYTES, "kept": range(kept),
+                "where": f"cut at byte {cut}"}
+    if fault == "torn":
+        kept = rng.randrange(0, count)
+        tail = bytes(rng.randrange(256) for _ in range(rng.randrange(1, FRAME_BYTES)))
+        return {"bytes": data[:frame(kept)] + tail, "exit": 0, "records": kept, "corrupted": 0,
+                "truncated": len(tail), "kept": range(kept),
+                "where": f"{len(tail)} random bytes after record {kept}"}
+    if fault == "flip-header":
+        offset = rng.randrange(HEADER_BYTES)
+        damaged = bytearray(data)
+        damaged[offset] ^= 1 << rng.randrange(8)
+        return {"bytes": bytes(damaged), "exit": EXIT_CORRUPTED, "records": count, "corrupted": 1,
+                "truncated": 0, "kept": range(count), "where": f"header byte {offset}"}
+    spans = {"flip-size": (0, 4), "flip-crc": (4, 8), "flip-payload": (8, FRAME_BYTES)}
+    if fault not in spans:
+        raise ValueError(f"unknown fault {fault!r}")
+    index = rng.randrange(count)
+    low, high = spans[fault]
+    offset = frame(index) + rng.randrange(low, high)
+    damaged = bytearray(data)
+    damaged[offset] ^= 1 << rng.randrange(8)
+    return {"bytes": bytes(damaged), "exit": EXIT_CORRUPTED, "records": count - 1, "corrupted": 1,
+            "truncated": 0, "kept": [i for i in range(count) if i != index],
+            "where": f"record {index}, byte {offset}"}
 
 
 def expect(condition: bool, message: str) -> None:
@@ -211,6 +308,111 @@ def scenario_corruption(build: Path, work: Path, log) -> str:
     return "Flipped bit caught (exit 3, one record lost); torn tail reported and tolerated."
 
 
+def scenario_chaos(build: Path, work: Path, log) -> str:
+    replay = _tool(build, "replay")
+    clean = work / "chaos-clean.spl"
+    proc = _run([_tool(build, "ingest"), "--seed", "11", "--count", str(CHAOS_COUNT),
+                 "--output", str(clean)], log)
+    expect(proc.returncode == 0, f"ingest exited {proc.returncode}")
+    data = clean.read_bytes()
+
+    def replay_twice(path: Path) -> tuple[int, dict[str, int], str]:
+        first = _run([replay, "--input", str(path)], log)
+        second = _run([replay, "--input", str(path)], log)
+        if (first.returncode, first.stdout) != (second.returncode, second.stdout):
+            return -1, {}, "two replays of the same file disagree"
+        return first.returncode, parse_summary(first.stdout), ""
+
+    records = records_of(data)
+    prefix_hash = [FNV_OFFSET]
+    for record in records:
+        prefix_hash.append(fnv_records([record], prefix_hash[-1]))
+    code, summary, error = replay_twice(clean)
+    expect(code == 0 and not error and summary["digest"] == finish_digest(prefix_hash[-1], 0, 0),
+           f"the digest model does not match replay on a clean journal: {code} {summary} {error}")
+
+    def expected_digest(kept, corrupted: int, truncated: int) -> int:
+        kept = list(kept)
+        # Kept records are a prefix with at most one record missing.
+        gap = next((i for i, k in enumerate(kept) if k != i), len(kept))
+        value = fnv_records((records[k] for k in kept[gap:]), prefix_hash[gap])
+        return finish_digest(value, corrupted, truncated)
+
+    failures: dict[str, list[str]] = {}
+    cases = 0
+    rng = random.Random(CHAOS_SEED)
+    damaged_path = work / "chaos-damaged.spl"
+    for run in range(CHAOS_RUNS):
+        for fault in CHAOS_FAULTS:
+            case = chaos_case(fault, data, CHAOS_COUNT, rng)
+            damaged_path.write_bytes(case["bytes"])
+            code, summary, error = replay_twice(damaged_path)
+            cases += 1
+            got = {k: summary.get(k) for k in ("records", "corrupted", "truncated")}
+            want = {k: case[k] for k in ("records", "corrupted", "truncated")}
+            if error:
+                failures.setdefault(fault, []).append(f"run {run}, {case['where']}: {error}")
+            elif code != case["exit"] or got != want:
+                failures.setdefault(fault, []).append(
+                    f"run {run}, {case['where']}: exit {code}, {got}; "
+                    f"expected exit {case['exit']}, {want}")
+            elif summary["digest"] != expected_digest(case["kept"], case["corrupted"],
+                                                      case["truncated"]):
+                failures.setdefault(fault, []).append(
+                    f"run {run}, {case['where']}: digest is not that of the surviving records")
+    kills = 0
+    if hasattr(signal, "SIGKILL") and os.name == "posix":
+        big = work / "chaos-kill-clean.spl"
+        proc = _run([_tool(build, "ingest"), "--seed", "13", "--count", str(CHAOS_KILL_COUNT),
+                     "--output", str(big)], log)
+        expect(proc.returncode == 0, f"ingest exited {proc.returncode}")
+        big_bytes = big.read_bytes()
+        big_hash = [FNV_OFFSET]
+        for record in records_of(big_bytes):
+            big_hash.append(fnv_records([record], big_hash[-1]))
+        killed = work / "chaos-killed.spl"
+        for run in range(CHAOS_RUNS):
+            killed.unlink(missing_ok=True)
+            child = subprocess.Popen([_tool(build, "ingest"), "--seed", "13", "--count",
+                                      str(CHAOS_KILL_COUNT), "--output", str(killed)],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            time.sleep(rng.uniform(0.005, 0.15))
+            child.send_signal(signal.SIGKILL)
+            child.wait()
+            if child.returncode != -signal.SIGKILL or not killed.exists():
+                continue  # finished or never started: nothing was killed mid-batch
+            kills += 1
+            cases += 1
+            size = killed.stat().st_size
+            kept = max(0, (size - HEADER_BYTES) // FRAME_BYTES)
+            prefix = HEADER_BYTES + FRAME_BYTES * kept
+            body = killed.read_bytes()
+            code, summary, error = replay_twice(killed)
+            where = f"run {run}, killed at {size} bytes"
+            if size < HEADER_BYTES:
+                ok = code == 0 and summary.get("records") == 0
+            else:
+                ok = (not error and code == 0 and summary["records"] == kept
+                      and summary["corrupted"] == 0
+                      and summary["truncated"] == size - prefix
+                      and body[:prefix] == big_bytes[:prefix]
+                      and summary["digest"] == finish_digest(big_hash[kept], 0, size - prefix))
+            if not ok:
+                failures.setdefault("sigkill", []).append(
+                    f"{where}: exit {code}, {summary or error}; expected exit 0 with "
+                    f"{kept} records identical to a clean journal")
+            killed.unlink(missing_ok=True)
+        big.unlink(missing_ok=True)
+    if failures:
+        lines = [f"{fault}: {len(items)} of {CHAOS_RUNS} runs wrong; first: {items[0]}"
+                 for fault, items in failures.items()]
+        raise CheckFailed("Journal chaos found wrong results.\n  " + "\n  ".join(lines))
+    kill_note = (f"{kills} SIGKILLs mid-ingest" if os.name == "posix"
+                 else "SIGKILL skipped: not a POSIX system")
+    return (f"{cases} damaged journals across {CHAOS_RUNS} runs, all as expected, "
+            f"replayed twice each with identical output; {kill_note}.")
+
+
 def scenario_tsan_pipeline(build: Path, work: Path, log) -> str:
     env = {**os.environ, **SANITIZER_ENV}
     proc = _run([_tool(build, "pipeline-benchmark"), "1"], log, env=env)
@@ -242,6 +444,7 @@ def scenario_lint(build: Path, work: Path, log) -> str:
 SCENARIOS: dict[str, Callable[[Path, Path, object], str]] = {
     "replay_golden": scenario_replay_golden,
     "corruption": scenario_corruption,
+    "chaos": scenario_chaos,
     "tsan_pipeline": scenario_tsan_pipeline,
     "lint": scenario_lint,
 }

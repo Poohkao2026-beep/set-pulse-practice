@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import random
 import unittest
 from unittest import mock
 
@@ -37,6 +38,84 @@ class FlipBitTests(unittest.TestCase):
     def test_rejects_out_of_range(self):
         with self.assertRaises(ValueError):
             verify.flip_bit(b"ab", 2)
+
+
+def fake_journal(count):
+    header = bytes(verify.HEADER_BYTES)
+    frames = b"".join(bytes(8) + bytes([i % 251]) * 44 for i in range(count))
+    return header + frames
+
+
+class ChaosCaseTests(unittest.TestCase):
+    COUNT = 20
+
+    def cases(self, fault, runs=200):
+        data = fake_journal(self.COUNT)
+        rng = random.Random(1)
+        return data, [verify.chaos_case(fault, data, self.COUNT, rng) for _ in range(runs)]
+
+    def test_truncation_counts_every_dropped_byte(self):
+        data, cases = self.cases("truncate")
+        for case in cases:
+            kept = verify.HEADER_BYTES + verify.FRAME_BYTES * case["records"]
+            self.assertEqual(len(case["bytes"]), kept + case["truncated"])
+            self.assertLess(case["truncated"], verify.FRAME_BYTES)
+            self.assertEqual(case["bytes"], data[:len(case["bytes"])])
+            self.assertEqual(case["exit"], 0)
+
+    def test_torn_write_keeps_whole_frames_and_adds_a_partial_one(self):
+        data, cases = self.cases("torn")
+        for case in cases:
+            kept = verify.HEADER_BYTES + verify.FRAME_BYTES * case["records"]
+            self.assertEqual(case["bytes"][:kept], data[:kept])
+            self.assertTrue(0 < case["truncated"] < verify.FRAME_BYTES)
+
+    def test_each_flip_changes_one_bit_in_its_own_field(self):
+        spans = {"flip-size": (0, 4), "flip-crc": (4, 8), "flip-payload": (8, 52)}
+        for fault, (low, high) in spans.items():
+            data, cases = self.cases(fault)
+            for case in cases:
+                diff = [i for i, (a, b) in enumerate(zip(data, case["bytes"])) if a != b]
+                self.assertEqual(len(diff), 1)
+                self.assertEqual(bin(data[diff[0]] ^ case["bytes"][diff[0]]).count("1"), 1)
+                within = (diff[0] - verify.HEADER_BYTES) % verify.FRAME_BYTES
+                self.assertTrue(low <= within < high, (fault, within))
+                lost = (diff[0] - verify.HEADER_BYTES) // verify.FRAME_BYTES
+                self.assertEqual(list(case["kept"]),
+                                 [i for i in range(self.COUNT) if i != lost])
+                self.assertEqual((case["exit"], case["corrupted"]), (verify.EXIT_CORRUPTED, 1))
+
+    def test_header_flip_stays_in_the_header(self):
+        data, cases = self.cases("flip-header")
+        for case in cases:
+            diff = [i for i, (a, b) in enumerate(zip(data, case["bytes"])) if a != b]
+            self.assertEqual(len(diff), 1)
+            self.assertLess(diff[0], verify.HEADER_BYTES)
+
+    def test_unknown_fault_and_wrong_length_are_refused(self):
+        with self.assertRaises(ValueError):
+            verify.chaos_case("melt", fake_journal(2), 2, random.Random(0))
+        with self.assertRaises(ValueError):
+            verify.chaos_case("truncate", fake_journal(2) + b"x", 2, random.Random(0))
+
+
+class DigestModelTests(unittest.TestCase):
+    def test_empty_journal_digest(self):
+        value = verify.finish_digest(verify.FNV_OFFSET, 0, 0)
+        expected = verify.FNV_OFFSET
+        for _ in range(2):
+            expected = (expected * verify.FNV_PRIME) & verify.MASK64
+        self.assertEqual(value, expected)
+
+    def test_records_of_reads_payloads_in_order(self):
+        records = verify.records_of(fake_journal(3))
+        self.assertEqual(records, [bytes([0]) * 44, bytes([1]) * 44, bytes([2]) * 44])
+
+    def test_hash_can_resume_from_a_prefix(self):
+        records = verify.records_of(fake_journal(5))
+        whole = verify.fnv_records(records)
+        resumed = verify.fnv_records(records[2:], verify.fnv_records(records[:2]))
+        self.assertEqual(whole, resumed)
 
 
 class DoctorTests(unittest.TestCase):

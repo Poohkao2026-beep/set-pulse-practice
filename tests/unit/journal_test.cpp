@@ -1,9 +1,13 @@
 #include "setpulse/journal.hpp"
+#include "setpulse/synthetic.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <iterator>
+#include <vector>
 
 int run_journal_tests() {
   const auto open_mode = [](std::ios::openmode left, std::ios::openmode right) {
@@ -45,6 +49,38 @@ int run_journal_tests() {
   recovered = setpulse::recover_journal(path.string());
   if (recovered.corrupted_records < 1U) {
     std::cerr << "[FAIL] journal corruption detection\n";
+    return 1;
+  }
+  // The writer's frame holds exactly the bytes serialize_trade gives, so the
+  // golden journal hash cannot move with the writer.
+  const setpulse::TradeEvent first{11U, 12U, 13U, 14U, -15, 16U};
+  const setpulse::TradeEvent second{21U, 22U, 23U, 24U, 25, 26U};
+  {
+    setpulse::JournalWriter pair_writer(path.string());
+    if (!pair_writer.append(first) || !pair_writer.append(second) || !pair_writer.close())
+      return 1;
+  }
+  std::ifstream written(path, std::ios::binary);
+  std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(written),
+                                  std::istreambuf_iterator<char>()};
+  written.close();
+  const std::vector<std::uint8_t> encoded = setpulse::serialize_trade(first);
+  if (bytes.size() != 16U + 2U * 52U ||
+      !std::equal(encoded.begin(), encoded.end(), bytes.begin() + 24)) {
+    std::cerr << "[FAIL] journal frame encoding\n";
+    return 1;
+  }
+  // A flipped bit in the first frame's size field costs that record only.
+  bytes[16] = static_cast<std::uint8_t>(bytes[16] ^ 0x10U);
+  {
+    std::ofstream damaged(path, open_mode(std::ios::binary, std::ios::trunc));
+    damaged.write(reinterpret_cast<const char *>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
+  }
+  recovered = setpulse::recover_journal(path.string());
+  if (recovered.corrupted_records != 1U || recovered.truncated_bytes != 0U ||
+      recovered.trades.size() != 1U || recovered.trades[0].source_sequence != 23U) {
+    std::cerr << "[FAIL] journal resynchronises after a damaged size field\n";
     return 1;
   }
   std::filesystem::remove(path);
