@@ -26,9 +26,19 @@ orders, or trading strategies here, and no claim of SET protocol compatibility.
 
 ## Measured performance
 
-Linux, 4-vCPU Intel Xeon @ 2.30 GHz VM, GCC 13.3 Release, 13 December 2026. Every run checks
-its own output before it is counted. Full table and method in
+One run on 13 December 2026. Every repetition checks its own output before it is counted, and
+a failed check stops the run. These are throughput numbers from a shared cloud VM, so read them
+as one data point, not a promise. Full method, raw output and caveats are in
 [Benchmark results](docs/performance/benchmarks.md).
+
+| Setup | Value |
+|---|---|
+| Machine | Intel Xeon @ 2.30 GHz, 4 vCPUs, KVM guest on a shared cloud host, Linux 6.18 |
+| Compiler and flags | GCC 13.3.0, `release` preset: `-O3 -DNDEBUG`, no `-march`, no LTO |
+| Ring payload | `std::uint64_t` (8 bytes), ring capacity 4096 |
+| Threads | Not pinned; producers and consumers busy-spin on full and empty |
+| Repetitions | 1 warm-up, then 15 measured; median and min–max reported |
+| Journal | 1,000,000 trades, 52-byte frames, written to the system temp folder with no `fsync` |
 
 | Case | Median |
 |---|---:|

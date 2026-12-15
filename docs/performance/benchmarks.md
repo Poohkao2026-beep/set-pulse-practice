@@ -31,6 +31,19 @@ GCC 13.3.0, `release` preset). Raw output is in
 [`benchmarks/results/linux-x86_64-2026-12-13`](../../benchmarks/results/linux-x86_64-2026-12-13/).
 Threads were not pinned.
 
+| Setup | Value |
+|---|---|
+| Compiler and flags | GCC 13.3.0, `release` preset (CMake `Release`): `-O3 -DNDEBUG`. No `-march=native`, no LTO, no profile-guided optimisation. |
+| Ring | `setpulse::core::MpmcRing<std::uint64_t, 4096>`: 8-byte items, 4096 slots |
+| Ring workload | 2,000,000 items in total, split evenly across producers. Producers and consumers busy-spin on full and empty; no sleep or yield. |
+| Contention cases | 1 producer / 1 consumer, and 2 producers / 2 consumers. More threads than the 4 vCPUs was not measured, because it would time the scheduler, not the ring. |
+| Journal workload | 1,000,000 trades in 52-byte CRC32C frames, written to a file in the system temp folder. There is no `fsync`, so the append number is the page cache's speed, not the disk's. |
+| Single-thread case | `setpulse-mpmc-benchmark`: 1,000,000 push/pop pairs on the same `MpmcRing<std::uint64_t, 4096>`, no warm-up |
+
+Each consumer also adds 1 to a shared counter for every item it takes, so it knows when to
+stop. That counter is a second contended cache line, so part of the 2/2 slowdown comes from
+the benchmark itself, not only from the ring.
+
 `setpulse-pipeline-benchmark 15` runs one unrecorded warm-up and then 15 measured
 repetitions of each case. Every repetition is validated: ring runs check the delivered count
 and the sum of all values, and journal runs check that recovery returns every record with no
