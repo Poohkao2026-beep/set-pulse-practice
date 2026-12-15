@@ -131,6 +131,13 @@ CHECKS: tuple[Check, ...] = (
           "Damage that keeps a valid CRC32C (a collision), damage to more than one "
           "place at once, or durability: ofstream::flush is not fsync.",
           RELEASE, ctest=False, scenario="chaos"),
+    Check("fixtures",
+          "Eight fixed journals in tests/fixtures/journal, each damaged one known way "
+          "(a torn tail, a bit flipped in a payload, a CRC, a size field and the "
+          "header, a cut header) plus a missing file, give replay's pinned exit code, "
+          "counts and digest. The answers come from the Python model, not from replay.",
+          "Damage the eight files do not show; the chaos check varies where it lands.",
+          RELEASE, ctest=False, scenario="fixtures"),
     Check("lint",
           "Every tracked C++ file matches .clang-format, and clang-tidy finds no "
           "bugprone-* or clang-analyzer-* issue with warnings treated as errors.",
@@ -413,6 +420,20 @@ def scenario_chaos(build: Path, work: Path, log) -> str:
             f"replayed twice each with identical output; {kill_note}.")
 
 
+def scenario_fixtures(build: Path, work: Path, log) -> str:
+    import journal_fixtures  # imported here: it imports this module's helpers
+
+    results = journal_fixtures.check_cases(_tool(build, "replay"))
+    failed = []
+    for case, problems in results:
+        log.write(f"{case['name']}: {'; '.join(problems) or 'ok'}\n")
+        if problems:
+            failed.append(f"{case['name']} ({'; '.join(problems)})")
+    log.flush()
+    expect(not failed, f"{len(failed)} of {len(results)} fixtures differ: " + ", ".join(failed))
+    return f"All {len(results)} fixed journals give their pinned exit code, counts and digest."
+
+
 def scenario_tsan_pipeline(build: Path, work: Path, log) -> str:
     env = {**os.environ, **SANITIZER_ENV}
     proc = _run([_tool(build, "pipeline-benchmark"), "1"], log, env=env)
@@ -445,6 +466,7 @@ SCENARIOS: dict[str, Callable[[Path, Path, object], str]] = {
     "replay_golden": scenario_replay_golden,
     "corruption": scenario_corruption,
     "chaos": scenario_chaos,
+    "fixtures": scenario_fixtures,
     "tsan_pipeline": scenario_tsan_pipeline,
     "lint": scenario_lint,
 }

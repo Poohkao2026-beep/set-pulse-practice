@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [release, asan-ubsan, tsan, replay, corruption, chaos]
+        check: [release, asan-ubsan, tsan, replay, corruption, chaos, fixtures]
         cxx: [g++, clang++]
         include:
           - { check: lint, cxx: clang++ }
