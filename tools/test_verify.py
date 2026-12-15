@@ -155,5 +155,50 @@ class CliTests(unittest.TestCase):
             self.assertIn(name, str(caught.exception))
 
 
+class JournalFixtureTests(unittest.TestCase):
+    """The answer key agrees with the files and with the Python model, without replay."""
+
+    def setUp(self):
+        import journal_fixtures
+        self.fx = journal_fixtures
+        self.expected = json.loads(journal_fixtures.EXPECTED.read_text())
+        self.cases = {c["name"]: c for c in self.expected["cases"]}
+        self.clean = (journal_fixtures.FIXTURES / "clean.spl").read_bytes()
+
+    def data(self, name):
+        return (self.fx.FIXTURES / self.cases[name]["file"]).read_bytes()
+
+    def test_every_file_matches_its_recorded_hash(self):
+        import hashlib
+        for case in self.expected["cases"]:
+            path = self.fx.FIXTURES / case["file"]
+            if "sha256" in case:
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), case["sha256"], case["name"])
+            else:
+                self.assertFalse(path.exists(), case["name"])
+
+    def test_clean_digest_is_the_models(self):
+        records = verify.records_of(self.clean)
+        self.assertEqual(len(records), self.expected["count"])
+        self.assertEqual(self.cases["clean"]["digest"],
+                         verify.finish_digest(verify.fnv_records(records), 0, 0))
+
+    def test_each_bit_flip_changes_exactly_one_bit(self):
+        for name in ("bitflip_payload", "bitflip_crc", "bitflip_size", "bitflip_header_version"):
+            damaged = self.data(name)
+            self.assertEqual(len(damaged), len(self.clean), name)
+            diff = sum(bin(a ^ b).count("1") for a, b in zip(damaged, self.clean))
+            self.assertEqual(diff, 1, name)
+
+    def test_cut_files_are_prefixes(self):
+        self.assertEqual(self.data("truncated_header"), self.clean[:10])
+        torn = self.data("torn_tail_frame")
+        self.assertEqual(torn[:len(self.clean)], self.clean)
+        self.assertEqual(len(torn) - len(self.clean), self.cases["torn_tail_frame"]["truncated_bytes"])
+
+    def test_missing_file_must_fail(self):
+        self.assertEqual(self.cases["missing_file"]["exit"], self.fx.EXIT_ERROR)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -100,7 +100,9 @@ RecoveredJournal recover_journal(const std::string &path) {
   RecoveredJournal result;
   std::ifstream stream(path, std::ios::binary);
   if (!stream) {
-    return result;
+    // A missing or unreadable file is not an empty journal: say so, so a
+    // mistyped path cannot pass for a journal with no trades in it.
+    throw std::runtime_error("cannot open journal: " + path);
   }
   stream.seekg(0, std::ios::end);
   const std::streamoff length = stream.tellg();

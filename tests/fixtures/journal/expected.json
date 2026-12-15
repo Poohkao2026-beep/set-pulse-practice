@@ -1,0 +1,90 @@
+{
+  "seed": 42,
+  "count": 8,
+  "how": "written by tools/journal_fixtures.py make; answers come from the Python model",
+  "cases": [
+    {
+      "name": "clean",
+      "why": "an undamaged journal of 8 trades",
+      "exit": 0,
+      "file": "clean.spl",
+      "sha256": "50befd76da92885df1994a4cdb30efd60fbad7f7882f67acd5b3b8ae47eec603",
+      "records": 8,
+      "corrupted": 0,
+      "truncated_bytes": 0,
+      "digest": 3803137622737086051
+    },
+    {
+      "name": "torn_tail_frame",
+      "why": "a crash part-way through appending a 9th trade: 30 of its 52 bytes reached the file",
+      "exit": 0,
+      "file": "torn_tail_frame.spl",
+      "sha256": "460b185e6c5a265fecedf2800b090b38542583a931160d9d6e7eebea8e8c7477",
+      "records": 8,
+      "corrupted": 0,
+      "truncated_bytes": 30,
+      "digest": 3803135423713829629
+    },
+    {
+      "name": "bitflip_payload",
+      "why": "one bit flipped inside trade 3's payload; its CRC32C no longer matches",
+      "exit": 3,
+      "file": "bitflip_payload.spl",
+      "sha256": "d4406c64923bdc904922bed2de0231423dda8874f377c1845481668b9af7b667",
+      "records": 7,
+      "corrupted": 1,
+      "truncated_bytes": 0,
+      "digest": 7797033954620006347
+    },
+    {
+      "name": "bitflip_crc",
+      "why": "one bit flipped in trade 5's stored checksum",
+      "exit": 3,
+      "file": "bitflip_crc.spl",
+      "sha256": "29982047d2b4bdb20106f725274362557b5b190ec6996a459139b6f16b103471",
+      "records": 7,
+      "corrupted": 1,
+      "truncated_bytes": 0,
+      "digest": 3649554018228783397
+    },
+    {
+      "name": "bitflip_size",
+      "why": "one bit flipped in trade 2's length field; the reader must step over that frame and keep the rest, not stop or misread what follows",
+      "exit": 3,
+      "file": "bitflip_size.spl",
+      "sha256": "f7059b706efa06093d1c73b7c7e6d475e808bcd2fd50fb55355d92760ef1bb05",
+      "records": 7,
+      "corrupted": 1,
+      "truncated_bytes": 0,
+      "digest": 3370712292707782528
+    },
+    {
+      "name": "bitflip_header_version",
+      "why": "one bit flipped in the header's version field: counted as one corrupted record, and every trade still read",
+      "exit": 3,
+      "file": "bitflip_header_version.spl",
+      "sha256": "44c54bd3f234d3378fb1d006dcd79a52bd6938eadfedf919f09246eb1e2f7aa1",
+      "records": 8,
+      "corrupted": 1,
+      "truncated_bytes": 0,
+      "digest": 3802181047620731706
+    },
+    {
+      "name": "truncated_header",
+      "why": "a crash while the file was being created: only 10 of the 16 header bytes were written, so there are no trades and nothing is lost",
+      "exit": 0,
+      "file": "truncated_header.spl",
+      "sha256": "204eea619ce4de284602243197c5028b7c9d78798b5cd91cca2017fa68717b66",
+      "records": 0,
+      "corrupted": 0,
+      "truncated_bytes": 10,
+      "digest": 590673072704151279
+    },
+    {
+      "name": "missing_file",
+      "why": "the path does not exist; replay must fail, not report an empty journal",
+      "exit": 2,
+      "file": "missing_file.spl"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+# Journals are binary; keep their bytes exactly as committed.
+tests/fixtures/journal/*.spl binary
