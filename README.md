@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/brand/banner.png" alt="SET-PULSE Practice: journal, sequence checks and deterministic replay in C++20" width="100%"></p>
+
 # SET-PULSE Practice
 
 This is a standalone C++20 learning project. I started with a simple question:
