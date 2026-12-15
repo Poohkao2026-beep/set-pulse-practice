@@ -71,7 +71,7 @@ python3 tools/journal_fixtures.py make  build/release/setpulse-ingest   # rebuil
 
 `make` writes an 8-trade journal with seed 42, damages copies at fixed offsets and writes `expected.json`. The counts and digests in it come from the Python model in `tools/verify.py`, never from replay, so a reader bug cannot write its own answer key. `check` also compares each file's SHA-256, so a fixture changed without new answers fails. `tools/test_verify.py` checks, without any build, that each bit-flip file differs from the clean one in exactly one bit, that the cut files are prefixes, and that the clean digest is the model's.
 
-The first run found one fault: replay of a path that does not exist printed `records=0` and exited 0, the same as an empty but valid journal, so a mistyped path in a script looked like success.
+The first run found one fault: replay of a path that does not exist printed `records=0` and exited 0, the same as an empty but valid journal, so a mistyped path in a script looked like success. `recover_journal` now throws when it cannot open the file, and replay and inspect exit 2.
 
 ## Troubleshooting
 

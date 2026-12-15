@@ -84,6 +84,17 @@ int run_journal_tests() {
     return 1;
   }
   std::filesystem::remove(path);
+  // A path that does not exist is an error, not an empty journal.
+  bool threw = false;
+  try {
+    static_cast<void>(setpulse::recover_journal(path.string()));
+  } catch (const std::runtime_error &) {
+    threw = true;
+  }
+  if (!threw) {
+    std::cerr << "[FAIL] recovering a missing journal must throw\n";
+    return 1;
+  }
   std::cout << "[PASS] journal append recovery and truncation (SYNTHETIC)\n";
   return 0;
 }

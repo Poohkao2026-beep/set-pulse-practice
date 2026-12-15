@@ -30,6 +30,7 @@ struct RecoveredJournal {
   std::uint64_t truncated_bytes = 0;
 };
 
+// Throws std::runtime_error if the file cannot be opened or read.
 RecoveredJournal recover_journal(const std::string &path);
 
 } // namespace setpulse
