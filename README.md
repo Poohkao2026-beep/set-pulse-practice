@@ -122,6 +122,7 @@ Start with [Foundation notes](docs/foundation-notes.md): what I tested, what I l
 - [Failure model](docs/architecture/failure-model.md)
 - [Benchmark results](docs/performance/benchmarks.md)
 - [Verification](docs/verification.md)
+- [Working with coding agents](docs/agent-contract.md)
 - [Known issues](docs/known-issues.md)
 - [Development notes](docs/development-notes.md)
 - [Contributing](CONTRIBUTING.md)

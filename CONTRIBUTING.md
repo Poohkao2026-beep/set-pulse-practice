@@ -3,6 +3,10 @@
 Use C++20 and the existing warning flags. Keep event data synthetic, document format
 changes, and do not claim unsupported protocol or durability behavior.
 
+If a coding agent does the work, give it a prompt built from
+[working with coding agents](docs/agent-contract.md): the invariants it must keep,
+the files it may edit and the checks the result must pass.
+
 ## Build and tests
 
 ```powershell
