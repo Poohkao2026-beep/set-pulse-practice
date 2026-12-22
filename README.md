@@ -67,7 +67,8 @@ cmake --build --preset release
 ctest --preset release
 ```
 
-To run every check CI runs, in one command (Linux or macOS):
+To run every check CI runs, in one command (Linux). On macOS,
+`asan-ubsan` fails because it turns on leak detection, which Apple's compiler doesn't support.
 
 ```sh
 python3 tools/verify.py run --all
@@ -97,6 +98,9 @@ Exit status: 0 when every record passed its CRC32C check, 3 when replay or
 inspect skipped at least one corrupted record, 2 on an error such as a missing
 file, and 1 if the summary line could not be written. A truncated tail from an
 interrupted append is reported in `truncated_bytes` and still exits 0.
+
+Exit 0 doesn't yet prove that nothing is missing. See
+[records that can be lost without a warning](docs/known-issues.md#records-that-can-be-lost-without-a-warning).
 
 The programs identify output as synthetic. The current CLI supports only these basic
 arguments; unsupported options such as replay speed and verification switches are not
@@ -129,4 +133,4 @@ Start with [Foundation notes](docs/foundation-notes.md): what I tested, what I l
 
 ## Tooling
 
-Parts of the scaffolding, repetitive CI and build automation, and test generation were done with GitHub Copilot. Design decisions, review and verification are by the author.
+This project was built with AI tools. Parts of the scaffolding, repetitive CI and build automation, and test generation were done with GitHub Copilot. Claude wrote much of the verification tooling, the multi-threaded benchmark, and later changes to the journal reader and writer, including the missing-file fix. The commit history records which commits credit Claude.
