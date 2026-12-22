@@ -8,6 +8,20 @@ The installed LLVM 23.1.6 Windows compiler targets `x86_64-pc-windows-msvc` and 
 4-producer/4-consumer ring test, and the multi-threaded pipeline benchmark with no
 ThreadSanitizer reports (13 December 2026). CI runs the same preset on every push.
 
+## Records that can be lost without a warning
+
+Found on 22 December 2026. Not fixed yet.
+
+- **Full disk.** `setpulse-ingest` can print `records=200` and exit 0 when only 157 records
+  reached the disk.
+- **Missing or reordered records.** Replay doesn't check that sequence numbers are continuous.
+  Removing 100 whole records, or swapping two, gives `corrupted=0` and exit 0. The digest
+  changes, but that helps only if the right digest is already known.
+- **A cut exactly between two records.** The file looks complete, because the format stores no
+  record count.
+- **Bad numbers.** `--count 12junk` is read as 12, and `--count -1` keeps writing until
+  something stops it.
+
 ## Recovery and state limits
 
 The journal reader checks every header field and counts a mismatch as one corrupted
