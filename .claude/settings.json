@@ -1,0 +1,24 @@
+{
+  "enabledPlugins": {
+    "expo@claude-plugins-official": false,
+    "vercel@claude-plugins-official": false,
+    "frontend-design@claude-plugins-official": false
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/format.mjs"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
